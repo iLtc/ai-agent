@@ -78,42 +78,58 @@ def main():
 
     messages = [types.Content(role="user", parts=[types.Part(text=args.user_prompt)])]
 
-    response = client.models.generate_content(
-        model="gemini-2.5-flash",
-        contents=messages,
-        config=types.GenerateContentConfig(
-            system_instruction=system_prompt,
-            tools=[available_functions]
-        ),
-    )
+    i = 0
 
-    if args.verbose:
-        print(f"User prompt: {args.user_prompt}")
+    while i < 20:
+        i += 1
 
-        if not response.usage_metadata:
-            raise RuntimeError("Usage metadata is not set")
-
-        print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
-        print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
-
-    function_calls = response.function_calls
-
-    if function_calls:
-        function_call_results = []
-
-        for function_call in function_calls:
-            function_call_result = call_function(function_call, args.verbose)
-
-            if not function_call_result.parts[0].function_response.response:
-                raise RuntimeError(f"Function {function_call.name} did not return a result")
-
-            function_call_results.append(function_call_result.parts[0])
+        try:
+            response = client.models.generate_content(
+                model="gemini-2.5-flash",
+                contents=messages,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_prompt,
+                    tools=[available_functions]
+                ),
+            )
 
             if args.verbose:
-                print(f"-> {function_call_result.parts[0].function_response.response}")
+                print(f"User prompt: {args.user_prompt}")
 
-    else:
-        print(response.text)
+                if not response.usage_metadata:
+                    raise RuntimeError("Usage metadata is not set")
+
+                print(f"Prompt tokens: {response.usage_metadata.prompt_token_count}")
+                print(f"Response tokens: {response.usage_metadata.candidates_token_count}")
+
+            for candidate in response.candidates:
+                messages.append(candidate.content)
+
+            function_calls = response.function_calls
+
+            if function_calls:
+                function_call_results = []
+
+                for function_call in function_calls:
+                    function_call_result = call_function(function_call, args.verbose)
+
+                    if not function_call_result.parts[0].function_response.response:
+                        raise RuntimeError(f"Function {function_call.name} did not return a result")
+
+                    function_call_results.append(function_call_result.parts[0])
+
+                    if args.verbose:
+                        print(f"-> {function_call_result.parts[0].function_response.response}")
+
+                messages.append(types.Content(role="user", parts=function_call_results))
+
+            else:
+                print(response.text)
+                break
+
+        except Exception as e:
+            print(f"Error: {e}")
+            break
 
 
 if __name__ == "__main__":
